@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+  <meta charset="utf-8" />
+  <title>Mapa Interactiu del Relleu d’Europa</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    body { margin:0; font-family: Arial, sans-serif; display: flex; }
+    #map { height: 100vh; width: 70%; }
+    #llista { width: 30%; padding: 20px; overflow-y: auto; background: #f0f0f0; }
+    h2 { margin-top: 0; }
+    ul { padding-left: 20px; }
+    .legend { background: white; padding: 10px; line-height: 1.6; box-shadow: 0 0 5px rgba(0,0,0,0.3); margin-bottom: 10px; }
+    .dot { height: 12px; width: 12px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+    .answer { margin-top: 5px; font-weight: bold; }
+    .score-container { position: fixed; top: 10px; left: 10px; background: white; padding: 10px; box-shadow: 0 0 5px rgba(0,0,0,0.3); z-index: 1000; display: flex; align-items: center; gap: 10px; }
+    #resetBtn { padding: 5px 10px; font-size: 14px; cursor: pointer; }
+  </style>
+</head>
+<body>
+<div class="score-container">
+  <div class="score">Puntuació: <span id="score">0</span></div>
+  <button id="resetBtn">Reinicia</button>
+</div>
+<div id="map"></div>
+<div id="llista">
+  <div class="legend">
+    <strong>Llegenda:</strong><br>
+    <span class="dot" style="background:red"></span> Muntanya<br>
+    <span class="dot" style="background:green"></span> Plana<br>
+    <span class="dot" style="background:blue"></span> Península<br>
+    <span class="dot" style="background:orange"></span> Illa
+  </div>
+  <h2>Muntanyes i relleu</h2>
+  <ul id="muntanyes">
+    <li>Serralada dels Urals</li>
+    <li>Gran Plana Europea</li>
+    <li>Plana de l’Europa Oriental</li>
+    <li>Caucas</li>
+    <li>Elbrús</li>
+    <li>Carpats</li>
+    <li>Sudets</li>
+    <li>Balcans</li>
+    <li>Botev</li>
+    <li>Alps</li>
+    <li>Mont Blanc</li>
+    <li>Massís Central</li>
+    <li>Apenins</li>
+    <li>Gran Sasso</li>
+    <li>Pirineus</li>
+    <li>Meseta</li>
+    <li>Muntanyes Grampianes</li>
+    <li>Serralades Escandinaves</li>
+  </ul>
+  <h2>Penínsules</h2>
+  <ul id="peninsules">
+    <li>Península Escandinava</li>
+    <li>Península de Kola</li>
+    <li>Península de Jutlàndia</li>
+    <li>Península de Crimea</li>
+    <li>Península Ibèrica</li>
+    <li>Península Balcànica</li>
+    <li>Península Itàlica</li>
+    <li>Península d’Anatòlia</li>
+  </ul>
+  <h2>Illes</h2>
+  <ul id="illes">
+    <li>Islàndia</li>
+    <li>Irlanda</li>
+    <li>Gran Bretanya</li>
+    <li>Illes Balears</li>
+    <li>Sardenya</li>
+    <li>Còrsega</li>
+    <li>Sicília</li>
+    <li>Malta</li>
+    <li>Xipre</li>
+  </ul>
+</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const map = L.map('map').setView([50, 15], 4);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap contributors' }).addTo(map);
+
+const colors = { muntanya: 'red', plana: 'green', peninsula: 'blue', illa: 'orange' };
+let score = 0;
+const markers = [];
+
+function normalize(str) {
+  return str.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+}
+
+const punts = [
+  {nom:'Serralada dels Urals',coords:[60,60],tipus:'muntanya',pista:'Límit entre Europa i Àsia'},
+  {nom:'Gran Plana Europea',coords:[52,10],tipus:'plana',pista:'Gran zona plana central'},
+  {nom:'Plana de l’Europa Oriental',coords:[53,30],tipus:'plana',pista:'Gran plana de l’est'},
+  {nom:'Caucas',coords:[42.5,44],tipus:'muntanya',pista:'Entre mar Negre i Caspi'},
+  {nom:'Elbrús',coords:[43.35,42.45],tipus:'muntanya',pista:'Cim més alt d’Europa'},
+  {nom:'Carpats',coords:[48,24],tipus:'muntanya',pista:'Gran arc muntanyós a l’est d’Europa'},
+  {nom:'Sudets',coords:[50.5,16],tipus:'muntanya',pista:'Serralada antiga d’Europa central'},
+  {nom:'Balcans',coords:[42.5,24],tipus:'muntanya',pista:'Serralada del sud-est d’Europa'},
+  {nom:'Botev',coords:[42.7,24.9],tipus:'muntanya',pista:'Cim més alt dels Balcans'},
+  {nom:'Alps',coords:[46.5,10],tipus:'muntanya',pista:'Serralada més alta d’Europa occidental'},
+  {nom:'Mont Blanc',coords:[45.83,6.86],tipus:'muntanya',pista:'Cim més alt dels Alps'},
+  {nom:'Massís Central',coords:[45.3,2.7],tipus:'muntanya',pista:'Antic massís del centre de França'},
+  {nom:'Apenins',coords:[43,12],tipus:'muntanya',pista:'Serralada de la península amb forma de bota'},
+  {nom:'Gran Sasso',coords:[42.47,13.56],tipus:'muntanya',pista:'Cim més alt dels Apenins'},
+  {nom:'Pirineus',coords:[42.7,0.5],tipus:'muntanya',pista:'Frontera natural entre Espanya i França'},
+  {nom:'Meseta',coords:[40,-4],tipus:'plana',pista:'Altiplà central de la Península Ibèrica'},
+  {nom:'Muntanyes Grampianes',coords:[57,-4],tipus:'muntanya',pista:'Nord de Gran Bretanya'},
+  {nom:'Serralades Escandinaves',coords:[62,10],tipus:'muntanya',pista:'Relacionades amb els fiords'},
+  {nom:'Península Escandinava',coords:[64,15],tipus:'peninsula',pista:'Noruega i Suècia'},
+  {nom:'Península de Kola',coords:[67.5,35],tipus:'peninsula',pista:'Extrem nord-est d’Europa'},
+  {nom:'Península de Jutlàndia',coords:[56,10],tipus:'peninsula',pista:'Dinamarca'},
+  {nom:'Península de Crimea',coords:[45.3,34],tipus:'peninsula',pista:'Al mar Negre'},
+  {nom:'Península Ibèrica',coords:[40,-4],tipus:'peninsula',pista:'Espanya i Portugal'},
+  {nom:'Península Balcànica',coords:[42,22],tipus:'peninsula',pista:'Sud-est d’Europa'},
+  {nom:'Península Itàlica',coords:[43,12],tipus:'peninsula',pista:'Forma de bota'},
+  {nom:'Península d’Anatòlia',coords:[39,35],tipus:'peninsula',pista:'Pont entre Europa i Àsia'},
+  {nom:'Islàndia',coords:[65,-18],tipus:'illa',pista:'Illa volcànica del nord'},
+  {nom:'Irlanda',coords:[53,-8],tipus:'illa',pista:'Illa verda a l’oest'},
+  {nom:'Gran Bretanya',coords:[54,-2],tipus:'illa',pista:'Illa més gran d’Europa'},
+  {nom:'Illes Balears',coords:[39.5,3],tipus:'illa',pista:'Mediterrani occidental'},
+  {nom:'Sardenya',coords:[40,9],tipus:'illa',pista:'Gran illa del Mediterrani central'},
+  {nom:'Còrsega',coords:[42.2,9.1],tipus:'illa',pista:'Illa francesa del Mediterrani'},
+  {nom:'Sicília',coords:[37.6,14],tipus:'illa',pista:'Gran illa al sud d’Itàlia'},
+  {nom:'Malta',coords:[35.9,14.5],tipus:'illa',pista:'Petit estat insular'},
+  {nom:'Xipre',coords:[35,33],tipus:'illa',pista:'Mediterrani oriental'}
+];
+
+function removeFromList(name){
+  ['muntanyes','peninsules','illes'].forEach(id=>{
+    const ul=document.getElementById(id);
+    [...ul.children].forEach(li=>{
+      if(normalize(li.textContent)===normalize(name)) ul.removeChild(li);
+    });
+  });
+}
+
+window.checkAnswer = function(correct,id){
+  const input=document.getElementById(`input-${id}`);
+  const result=document.getElementById(`result-${id}`);
+  const marker=markers[id];
+  if(marker.completed) return;
+  if(normalize(input.value)===normalize(correct)){
+    result.style.color='green';
+    result.textContent='✔ Correcte';
+    score++;
+    document.getElementById('score').textContent=score;
+    marker.completed=true;
+    removeFromList(correct);
+    setTimeout(()=>map.removeLayer(marker),800);
+  }else{
+    result.style.color='red';
+    result.textContent='✘ Incorrecte';
+  }
+};
+
+punts.forEach((p,i)=>{
+  const popup=`<strong>Pista:</strong> ${p.pista}<br><input type="text" id="input-${i}" placeholder="Escriu el nom" /><button onclick="checkAnswer('${p.nom}',${i})">Comprova</button><div class="answer" id="result-${i}"></div>`;
+  const m=L.circleMarker(p.coords,{radius:8,color:colors[p.tipus],fillColor:colors[p.tipus],fillOpacity:0.6})
+    .addTo(map)
+    .bindPopup(popup);
+  m.completed=false;
+  markers.push(m);
+});
+
+// Reiniciar
+
+document.getElementById('resetBtn').addEventListener('click',()=>location.reload());
+</script>
+</body>
+</html>
